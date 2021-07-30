@@ -1,4 +1,4 @@
-# 第一周 学习任务(叶婧鑫)
+# 第一周 学习任务
 
 ## 1.背景知识了解
 
@@ -127,6 +127,8 @@ Logging，Metrics 和 Tracing 有各自专注的部分。
 
 下图是一个分布式调用的例子，客户端发起请求，请求首先到达负载均衡器，接着经过认证服务，计费服务，然后请求资源，最后返回结果。
 
+一个客户通过手机客户端向web发起了一个HTTP请求，产生一个复杂的调用流程：mobile client (HTTP) → web tier (RPC) → auth service (RPC) → billing service (RPC) → resource request (API) → response to web tier (API) → response to client (HTTP)
+
 ![img](https://wu-sheng.gitbooks.io/opentracing-io/content/images/OTOV_2.png)
 
 
@@ -252,7 +254,7 @@ OpenTracing 是一个轻量级的标准化层，它位于应用程序/类库和�
 
 #### 2.2.4 Logs
 
-每个span可以进行多次Logs操作，每一次Logs操作，**都需要一个带时间戳的时间名称**，以及可选的任意大小的存储结构。每次 log 操作包含一个键值对，以及一个时间戳。**键值对中，键必须为 string，值可以是任意类型。**
+每个span可以进行多次Logs操作，每一次Logs操作，**都需要一个带时间戳的时间名称**，以及可选的任意大小的存储结构。每次 log 操作包含至少一个键值对，以及一个时间戳。**键值对中，键必须为 string，值可以是任意类型。**
 
 
 
@@ -274,14 +276,14 @@ Baggage是存储在SpanContext中的一个键值对(SpanContext)集合。它会�
 
 
 
-> #### Baggage&Span Tags
->
-> - Baggage在全局范围内，（伴随业务系统的调用）跨进程传输数据。Span的tag不会进行传输，因为他们不会被子级的span继承。
-> - span的tag可以用来记录业务相关的数据，并存储于追踪系统中。
->
-> #### Inject &Extract
->
-> SpanContexts可以通过**Injected**操作向**Carrier**增加，或者通过**Extracted**从**Carrier**中获取，跨进程通讯数据（例如：HTTP头）。通过这种方式，SpanContexts可以跨越进程边界，并提供足够的信息来建立跨进程的span间关系，**因此可以实现跨进程连续追踪。**
+#### 2.2.8 Baggage&Span Tags
+
+- Baggage在全局范围内，（伴随业务系统的调用）跨进程传输数据。Span的tag不会进行传输，因为他们不会被子级的span继承。
+- span的tag可以用来记录业务相关的数据，并存储于追踪系统中。
+
+#### 2.2.9 Inject &Extract
+
+SpanContexts可以通过**Injected**操作向**Carrier**增加，或者通过**Extracted**从**Carrier**中获取，跨进程通讯数据（例如：HTTP头）。通过这种方式，SpanContexts可以跨越进程边界，并提供足够的信息来建立跨进程的span间关系，**因此可以实现跨进程连续追踪。**
 
 
 
@@ -320,7 +322,7 @@ Baggage是存储在SpanContext中的一个键值对(SpanContext)集合。它会�
             "traceID": "3cc530b6c6acc620c3cf99aee18a299c", //调用链ID
             "spanID": "5f28894eabf2bc1a", //调用链中此条span的ID
             "flags": 1, //获取成功
-            //操作名称,每一个span都需要通过一个operation_name创建
+            //操作名称,每一个span都需要通过一个operation_name创建，必须高度概括
             "operationName": "hipstershop.ProductCatalogService/ListProducts", 
            //Span间关系，每个span必须提供方法访问SpanContext（跨越进程边界传递到下级span的状态）
            "references": [
@@ -334,40 +336,53 @@ Baggage是存储在SpanContext中的一个键值对(SpanContext)集合。它会�
             "startTime": 1625961604516295, //追踪起始时间戳（更精确）
             "startTimeMillis": 1625961604516, //追踪起始时间戳
             "duration": 22, //追踪花费时间
+
             //一组键值对构成的 Span 标签集合，为 Span 添加一些简单解释和补充信息，无时间戳
+            //出现true 代表这个span是错误状态，出现false 或没有 error tag ，代表span没有发生错误
             "tags": [
+                //RPC Server Tags
+                //这些tag作用于基于rpc的服务入口的span
+                //此次主要监控的是RPC服务框架
                 {
                     "key": "rpc.system", //rpc框架
                     "type": "string", 
                     "value": "grpc"//grpc是一款RPC框架
                 }, 
                 {
-                    "key": "rpc.service", 
+                    "key": "rpc.service", //rpc服务名称
                     "type": "string", 
                     "value": "hipstershop.ProductCatalogService"
                 }, 
                 {
-                    "key": "rpc.method", 
+                    "key": "rpc.method", //rpc请求被处理的方法
                     "type": "string", 
                     "value": "ListProducts"
                 }, 
+    
+                //下面这些tag可以被客户端或者服务端提供，用于描述远程请求过程中，请求调用的方向
+                //客户端记录下行访问，服务端记录上行访问
                 {
-                    "key": "net.peer.ip", 
+                    "key": "net.peer.ip", //目标IP
                     "type": "string", 
                     "value": "127.0.0.1"
                 }, 
                 {
-                    "key": "net.peer.port", 
+                    "key": "net.peer.port", //目标 port
                     "type": "string", 
                     "value": "59270"
                 }, 
+                
+                //自定义instrumentation且用于跟踪本应用内的application及activity生命周期
+                //具体不太清楚
                 {
                     "key": "instrumentation.name", 
                     "type": "string", 
                     "value": "go.opentelemetry.io/otel/sdk/tracer"
                 }, 
+                
+                //RPC Server Tags
                 {
-                    "key": "status.code", //我觉得就像400 403之类的报错
+                    "key": "status.code", //rpc返回值
                     "type": "int64", 
                     "value": "0"
                 }, 
@@ -379,18 +394,30 @@ Baggage是存储在SpanContext中的一个键值对(SpanContext)集合。它会�
                 {
                     "key": "span.kind", //span类型
                     "type": "string", 
-                    "value": "server"
+                    "value": "server"//指定这个span代表一个服务端，客户端为client
                 }, 
                 {
-                    "key": "internal.span.format", 
+                    "key": "internal.span.format", //span格式
                     "type": "string", 
                     "value": "jaeger"//jaeger分布式追踪系统
                 }
             ], 
-            ///每个span可以进行多次Logs操作，每一次Logs操作，都需要一个带时间戳的时间名称
+            //这条span里面没有采样Sampling,如果此tag没有提供，追踪系统使用自己的默认采样规则
+            //大多数追踪系统通过不同方式实现采样
+            //有些情况下，应用系统需要通知追踪程序，这条特定的调用需要被记录，即使根据默认采样规则，它不 需要被记录。
+            //追踪系统不保证一定采纳这个参数，但是会尽可能的保留这条调用。
+            //由sampling.priority - integer tag 提供这样的方式
+            //如果大于 0, 追踪系统尽可能保存这条调用链
+            //等于 0, 追踪系统不保存这条调用链
+            //如果此tag没有提供，追踪系统使用自己的默认采样规则
+            
+            //每个span可以进行多次Logs操作
+            //每一次日志记录都会包含一个时间戳，并至少包含一个基于键值对的域
             "logs": [
                 {
-                    "timestamp": 1625961604516301, 
+                    "timestamp": 1625961604516301, //时间戳
+                    
+                    //事件域代表span生命周期内某些关键时间点的标识
                     "fields": [
                         {
                             "key": "message.type", //类型
@@ -440,8 +467,10 @@ Baggage是存储在SpanContext中的一个键值对(SpanContext)集合。它会�
                     ]
                 }
             ], 
+            
+            //跨进程追踪，提供方法访问SpanContext
             "process": {
-                "serviceName": "productcatalogservice", 
+                "serviceName": "productcatalogservice", //服务名称
                 "tags": [
                     {
                         "key": "exporter", 
@@ -473,5 +502,4 @@ Baggage是存储在SpanContext中的一个键值对(SpanContext)集合。它会�
         }
     }, 
 ```
-
 
